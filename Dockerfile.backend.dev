@@ -1,0 +1,23 @@
+# 后端开发环境 Dockerfile
+FROM node:20-alpine
+
+WORKDIR /app
+
+# 复制后端 package.json
+COPY server/package*.json ./
+
+# 安装所有依赖（包括开发依赖）
+RUN npm install
+
+# 全局安装 nodemon 用于热重载
+RUN npm install -g nodemon
+
+# 复制后端源代码（通过卷挂载实时更新）
+# 注意：不复制 node_modules，让容器使用自己的
+
+# 暴露端口
+EXPOSE 3001
+
+# 使用 nodemon 启动开发服务器，支持热重载
+# 监控所有 .js 和 .json 文件变化
+CMD ["nodemon", "index.js", "--watch", ".", "--ext", "js,json"]

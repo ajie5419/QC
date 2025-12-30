@@ -1,0 +1,47 @@
+# 前端构建阶段
+FROM node:20-alpine AS frontend-builder
+
+WORKDIR /app
+
+# 复制前端 package.json
+COPY package*.json ./
+
+# 安装前端依赖
+RUN npm ci
+
+# 复制前端源代码
+COPY . .
+
+# 构建前端
+RUN npm run build
+
+# 后端构建阶段
+FROM node:20-alpine AS backend-builder
+
+WORKDIR /app
+
+# 复制后端 package.json
+COPY server/package*.json ./
+
+# 安装后端依赖
+RUN npm ci --only=production
+
+# 生产阶段
+FROM node:20-alpine
+
+WORKDIR /app
+
+# 安装生产依赖
+COPY package*.json ./
+RUN npm ci --only=production
+
+# 从构建阶段复制构建结果
+COPY --from=frontend-builder /app/dist ./dist
+COPY --from=backend-builder /app/node_modules ./server/node_modules
+COPY server ./server
+
+# 暴露端口
+EXPOSE 3001
+
+# 启动应用
+CMD ["npm", "run", "prod"]

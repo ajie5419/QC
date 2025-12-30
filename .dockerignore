@@ -1,0 +1,48 @@
+# 依赖目录
+node_modules/
+server/node_modules/
+
+# 构建输出
+dist/
+server/dist/
+
+# 日志文件
+*.log
+logs/
+server/logs/
+
+# 环境文件
+.env
+.env.local
+.env.*.local
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# IDE 文件
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Git
+.git/
+.gitignore
+
+# 上传文件
+uploads/
+server/uploads/
+
+# 备份文件
+backups/
+server/backups/
+
+# 包管理器文件
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# 临时文件
+tmp/
+temp/

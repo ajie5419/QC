@@ -1,0 +1,99 @@
+# 开发环境配置 - 支持代码热重载
+version: '3.8'
+
+services:
+  # --- Service 1: Database (开发环境) ---
+  mariadb:
+    image: mariadb:10.11
+    container_name: quality_db_dev
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_password}
+      MYSQL_DATABASE: quality_guard
+      MYSQL_USER: quality_user
+      MYSQL_PASSWORD: ${DB_PASSWORD:-quality_password}
+    volumes:
+      - quality_db_data_dev:/var/lib/mysql
+    ports:
+      - "3307:3306"  # 开发环境使用不同端口，避免冲突
+    networks:
+      - quality_net_dev
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+
+  # --- Service 2: Backend API (开发模式，支持热重载) ---
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend.dev
+    container_name: quality_api_dev
+    restart: always
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: development
+      PORT: 3001
+      DB_HOST: mariadb
+      DB_USER: quality_user
+      DB_PASSWORD: ${DB_PASSWORD:-quality_password}
+      DB_NAME: quality_guard
+      JWT_SECRET: ${JWT_SECRET:-dev_jwt_secret_change_me}
+      CORS_ORIGIN: "*"  # 开发环境允许所有来源
+      API_KEY: ${API_KEY:-PLACEHOLDER_API_KEY}
+    ports:
+      - "3001:3001"
+    volumes:
+      # 挂载 server 目录实现代码同步和热重载
+      - ./server:/app/server
+      # 防止本地 node_modules 覆盖容器内的依赖
+      - /app/server/node_modules
+      # 挂载日志以便查看
+      - quality_logs_dev:/app/server/logs
+      # 挂载上传目录
+      - quality_uploads_dev:/app/server/uploads
+      # 挂载备份目录
+      - quality_backups_dev:/app/server/backups
+    working_dir: /app/server
+    # 使用 nodemon 启动，支持热重载
+    command: nodemon index.js --watch . --ext js,json
+    depends_on:
+      - mariadb
+    networks:
+      - quality_net_dev
+
+  # --- Service 3: Frontend Web (开发模式，支持热重载) ---
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web.dev
+    container_name: quality_web_dev
+    restart: always
+    environment:
+      - CHOKIDAR_USEPOLLING=true  # 强制开启轮询，确保文件变化检测
+      - WATCHPACK_POLLING=true
+      - VITE_API_URL=http://localhost:3001  # 开发环境 API 地址
+    ports:
+      # 将外部 8090 映射到 Vite 默认端口 5173
+      - "8090:5173"
+    volumes:
+      # 挂载根目录实现代码同步和热重载
+      - .:/app
+      # 排除后端目录，避免重复索引
+      - /app/server
+      # 防止本地 node_modules 覆盖容器内的依赖
+      - /app/node_modules
+    # 启动 Vite 开发服务器，支持热重载
+    command: npm run dev
+    depends_on:
+      - backend
+    networks:
+      - quality_net_dev
+
+networks:
+  quality_net_dev:
+    driver: bridge
+
+volumes:
+  quality_db_data_dev:
+  quality_uploads_dev:
+  quality_backups_dev:
+  quality_logs_dev:

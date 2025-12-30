@@ -1,0 +1,159 @@
+
+const path = require('path');
+const envPath = path.resolve(__dirname, '.env');
+// require('dotenv').config({ path: envPath }); // Deprecated in favor of robust loading below
+
+// Enhanced Env Loading: Prefer native Node.js loading (v21.7+), fallback to dotenv, graceful failure
+if (process.loadEnvFile) {
+    try {
+        process.loadEnvFile(envPath);
+    } catch (err) {
+        // Ignore ENOENT (file not found), warn on others
+        if (err.code !== 'ENOENT') console.warn('Native .env load warning:', err.message);
+    }
+} else {
+    try {
+        require('dotenv').config({ path: envPath });
+    } catch (err) {
+        if (err.code === 'MODULE_NOT_FOUND') {
+            console.warn("⚠️  Warning: 'dotenv' module not found. If on older Node.js, run 'npm install'.");
+        } else {
+            throw err;
+        }
+    }
+}
+
+const express = require('express');
+const cors = require('cors');
+const bodyParser = require('body-parser');
+const morgan = require('morgan');
+const helmet = require('helmet');
+const compression = require('compression');
+
+// Import MariaDB Modules
+const { initDB, pool, logger } = require('./database');
+const { jsonSanitizer, uploadDir } = require('./middleware');
+const { initScheduler } = require('./scheduler'); // Import Scheduler
+const apiRoutes = require('./routes');
+
+const app = express();
+const PORT = process.env.PORT || 3001;
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
+// --- Middlewares ---
+app.use(helmet({
+    contentSecurityPolicy: {
+        directives: {
+            defaultSrc: ["'self'"],
+            // Added 'blob:' to scriptSrc to fix "Argument 1 is not an object" and CSP violation for workers/HMR
+            scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://cdn.tailwindcss.com", "https://esm.sh", "https://unpkg.com", "blob:"],
+            styleSrc: ["'self'", "'unsafe-inline'"],
+            imgSrc: ["'self'", "data:", "blob:"],
+            connectSrc: ["'self'", "https://esm.sh", "https://generativelanguage.googleapis.com"],
+            fontSrc: ["'self'", "data:"],
+            objectSrc: ["'none'"],
+            // 修复 IP 访问 TLS 错误：移除 upgradeInsecureRequests
+            upgradeInsecureRequests: null, 
+        },
+    },
+    // 修复 IP 访问 TLS 错误：在非 HTTPS 环境下关闭 HSTS
+    hsts: false,
+    crossOriginResourcePolicy: { policy: "cross-origin" }
+}));
+
+app.use(cors({ origin: '*' }));
+app.use(compression());
+app.use(bodyParser.json({ limit: '50mb' }));
+app.use(morgan(IS_PRODUCTION ? 'combined' : 'dev'));
+app.use(jsonSanitizer);
+
+// --- Static Files (Uploads) ---
+app.use('/uploads', express.static(uploadDir));
+
+// --- Database Initialization ---
+initDB().then(() => {
+    logger.info('Database initialized (MariaDB)');
+    initScheduler(pool); // Start Scheduler
+}).catch(err => {
+    logger.error('Failed to initialize database:', err);
+});
+
+// --- API Routes ---
+app.use('/api', apiRoutes);
+
+// --- Web Version: Serve Frontend ---
+const distPath = path.join(__dirname, '../dist');
+const hasDist = require('fs').existsSync(distPath);
+
+if (hasDist) {
+    // Serve static assets with caching
+    app.use('/assets', express.static(path.join(distPath, 'assets'), { maxAge: '1y', immutable: true }));
+    // Serve the rest of the dist folder
+    app.use(express.static(distPath));
+}
+
+// SPA Fallback & Status Page
+app.get('*', (req, res) => {
+    // If API route not matched
+    if (req.path.startsWith('/api')) {
+        return res.status(404).json({ error: 'API endpoint not found' });
+    }
+
+    if (hasDist) {
+        res.sendFile(path.join(distPath, 'index.html'));
+    } else {
+        res.status(200).type('html').send(`
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>QualityGuard Server</title>
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <style>
+                    body { font-family: -apple-system, system-ui, sans-serif; padding: 2rem; max-width: 600px; margin: 0 auto; line-height: 1.5; color: #334155; }
+                    .card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 2rem; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); }
+                    h1 { color: #0f172a; margin-top: 0; font-size: 1.5rem; }
+                    code { background: #e2e8f0; padding: 0.2rem 0.4rem; rounded: 4px; font-family: monospace; font-size: 0.9em; }
+                    .status { display: inline-block; padding: 0.25rem 0.75rem; border-radius: 9999px; background: #dcfce7; color: #166534; font-weight: bold; font-size: 0.875rem; margin-bottom: 1rem; }
+                </style>
+            </head>
+            <body>
+                <div class="card">
+                    <span class="status">● System Online</span>
+                    <h1>QualityGuard Pro Server</h1>
+                    <p>The backend is running successfully using <strong>MariaDB</strong>.</p>
+                    <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 1.5rem 0;">
+                    <p><strong>Web Interface Not Found:</strong></p>
+                    <p>The frontend static files could not be found in <code>../dist</code>.</p>
+                    <p>To fix this, run the build command in your project root:</p>
+                    <pre style="background: #1e293b; color: #fff; padding: 1rem; border-radius: 8px; overflow-x: auto;">npm install && npm run build</pre>
+                    <p>Then refresh this page.</p>
+                </div>
+            </body>
+            </html>
+        `);
+    }
+});
+
+// --- Start Server ---
+const server = app.listen(PORT, '0.0.0.0', () => {
+    logger.info(`QualityGuard Server running on port ${PORT}`);
+    logger.info(`> Access the Web App at: http://localhost:${PORT}`);
+    logger.info(`> Database: MariaDB at ${process.env.DB_HOST || '127.0.0.1'}`);
+});
+
+// Graceful Shutdown
+const shutdown = async (signal) => {
+    logger.info(`Received ${signal}. Shutting down...`);
+    server.close(() => {
+        pool.end().then(() => {
+            logger.info('Database connections closed.');
+            process.exit(0);
+        }).catch(err => {
+            logger.error('Error closing DB:', err);
+            process.exit(1);
+        });
+    });
+};
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

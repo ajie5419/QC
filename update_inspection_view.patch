@@ -1,0 +1,63 @@
+--- a/components/InspectionView.tsx
++++ b/components/InspectionView.tsx
+@@ -1,5 +1,6 @@
+ import React, { useState, useMemo, useEffect } from 'react';
+ import { InspectionRecord, ProcessCategory, User, PERMISSIONS, usePermission } from '../types';
++import { getTableColumnsByCategory } from '../config/inspectionTableConfig';
+ import { dbService } from '../services/db';
+ import { useLanguage } from '../contexts/LanguageContext';
+ import { useApp } from '../contexts/AppContext';
+@@ -148,48 +149,23 @@
+               <div className="flex-1 overflow-auto p-4 scrollbar-thin">
+                   <TableContainer>
+                       <Table className="min-w-full">
+-                          <Thead>
+-                              <tr>
+-                                  <Th className="w-10 text-center sticky left-0 bg-slate-100 z-30">#</Th>
+-                                  <FilterableTh label={t('table.date')} field="date" className="w-24 text-center" currentFilter={tableState.filters.date} onFilter={(v) => tableState.setFilter('date', v)} />
+-                                  <FilterableTh label={t('table.result')} field="result" className="w-20 text-center" currentFilter={tableState.filters.result} onFilter={(v) => tableState.setFilter('result', v)} options={[{label:'Pass', value:'Pass'}, {label:'Fail', value:'Fail'}, {label:'Cond.', value:'Conditional'}]} />
+-                                  <FilterableTh label={t('table.order')} field="orderNumber" className="w-32 text-center" currentFilter={tableState.filters.orderNumber} onFilter={(v) => tableState.setFilter('orderNumber', v)} />
+-                                  {/* Removed Serial Column */}
+-                                  
+-                                  {tableState.filters.category === 'Manufacturing' || !tableState.filters.category ? (
+-                                      <>
+-                                          <FilterableTh label={t('table.process')} field="processName" className="w-24 text-center" currentFilter={tableState.filters.processName} onFilter={(v) => tableState.setFilter('processName', v)} />
+-                                          <Th className="w-32">{t('form.firstLevelPart')}</Th>
+-                                          <Th className="min-w-[150px] w-auto">{t('table.part')}</Th>
+-                                          <Th className="w-16 text-center">{t('table.qty')}</Th>
+-                                          <FilterableTh label={t('table.team')} field="team" className="w-24 text-center" currentFilter={tableState.filters.team} onFilter={(v) => tableState.setFilter('team', v)} />
+-                                          <Th className="w-24 text-center">{t('table.qualityRec')}</Th>
+-                                      </>
+-                                  ) : tableState.filters.category === 'Incoming' ? (
+-                                      <>
+-                                          <FilterableTh label={t('table.type')} field="incomingType" className="w-24 text-center" currentFilter={tableState.filters.incomingType} onFilter={(v) => tableState.setFilter('incomingType', v)} />
+-                                          <FilterableTh label={t('table.supplier')} field="supplierName" className="w-32 text-center" currentFilter={tableState.filters.supplierName} onFilter={(v) => tableState.setFilter('supplierName', v)} />
+-                                          <Th className="min-w-[180px] w-auto">{t('form.product')}</Th>
+-                                          <Th className="w-16 text-center">{t('table.qty')}</Th>
+-                                          <FilterableTh label={t('table.docs')} field="docStatus" className="w-24 text-center" currentFilter={tableState.filters.docStatus} onFilter={(v) => tableState.setFilter('docStatus', v)} />
+-                                      </>
+-                                  ) : tableState.filters.category === 'Project' ? (
+-                                      <>
+-                                          <FilterableTh label={t('table.project')} field="projectName" className="min-w-[180px] w-auto text-center" currentFilter={tableState.filters.projectName} onFilter={(v) => tableState.setFilter('projectName', v)} />
+-                                          <Th className="w-16 text-center">{t('table.qty')}</Th>
+-                                          <Th className="w-32">{t('table.docs')}</Th>
+-                                          <Th className="w-32">{t('table.packing')}</Th>
+-                                      </>
+-                                  ) : null}
+-                                  
+-                                  <FilterableTh label={t('table.inspector')} field="inspector" className="w-24 text-center" currentFilter={tableState.filters.inspector} onFilter={(v) => tableState.setFilter('inspector', v)} />
+-                                  <Th className="w-40">{t('form.remarks')}</Th>
+-                              </tr>
+-                          </Thead>
++                          <TableRenderer
++                              columns={getTableColumnsByCategory(tableState.filters.category as ProcessCategory || 'Manufacturing')}
++                              records={paginatedRecords.data}
++                              currentCategory={tableState.filters.category || 'Manufacturing'}
++                              onRowClick={(record) => {
++                                  setEditingRecord(record);
++                                  setIsModalOpen(true);
++                              }}
++                          />
+                       </Table>
+                   </TableContainer>
+               </div>

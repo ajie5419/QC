@@ -1,0 +1,7 @@
+{
+  "name": "Copy of QualityGuard Pro",
+  "description": "A professional quality management system replicating complex spreadsheet workflows with local IndexedDB storage and Gemini AI integration for root cause analysis.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}

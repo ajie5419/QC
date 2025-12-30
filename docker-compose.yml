@@ -1,0 +1,79 @@
+
+services:
+  # --- Service 1: Database ---
+  mariadb:
+    image: mariadb:10.11
+    container_name: quality_db
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_password}
+      MYSQL_DATABASE: quality_guard
+      MYSQL_USER: quality_user
+      MYSQL_PASSWORD: ${DB_PASSWORD:-quality_password}
+    volumes:
+      - quality_db_data:/var/lib/mysql
+    networks:
+      - quality_net
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # --- Service 2: Backend API ---
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: backend
+    container_name: quality_api
+    restart: always
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Shanghai
+      PORT: 3001
+      DB_HOST: mariadb
+      DB_USER: quality_user
+      DB_PASSWORD: ${DB_PASSWORD:-quality_password}
+      DB_NAME: quality_guard
+      JWT_SECRET: ${JWT_SECRET}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
+      API_KEY: ${API_KEY}
+    volumes:
+      - quality_uploads:/app/server/uploads
+      - quality_logs:/app/server/logs
+      - quality_backups:/app/server/backups
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    networks:
+      - quality_net
+
+  # --- Service 3: Web Server (Nginx) ---
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: web
+      args:
+        API_KEY: ${API_KEY}
+    container_name: quality_web
+    restart: always
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - quality_net
+
+networks:
+  quality_net:
+    driver: bridge
+
+volumes:
+  quality_db_data:
+  quality_uploads:
+  quality_backups:
+  quality_logs:
